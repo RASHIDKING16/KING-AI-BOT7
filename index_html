@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en" class="dark h-full">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Gemini AI Chat</title>
+    
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gemini: {
+                            bg: '#131314',
+                            sidebar: '#1e1f20',
+                            card: '#1e1f20',
+                            hover: '#28292c',
+                            accent: '#444746',
+                            blue: '#a8c7fa',
+                            lightBg: '#f0f4f9',
+                            lightSidebar: '#e9edf6',
+                            lightCard: '#ffffff'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- Marked.js for Markdown -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Highlight.js for Syntax Highlighting -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+
+        /* Responsive Viewport Height Fix for Mobile Browsers */
+        .app-height {
+            height: 100vh;
+            height: 100dvh;
+        }
+
+        /* Custom Scrollbars */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(156, 163, 175, 0.3);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(156, 163, 175, 0.5);
+        }
+
+        /* Custom Background Overlay Layer */
+        #customBgLayer {
+            position: absolute;
+            inset: 0;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+            z-index: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        /* Markdown Styling inside Messages */
+        .prose pre {
+            background-color: #0d0e0f !important;
+            border-radius: 0.75rem;
+            padding: 1rem;
+            margin-top: 0.5rem;
+            margin-bottom: 0.5rem;
+            position: relative;
+            overflow-x: auto;
+        }
+        .prose p {
+            margin-bottom: 0.75rem;
+            line-height: 1.6;
+        }
+        .prose p:last-child {
+            margin-bottom: 0;
+        }
+        .prose ul, .prose ol {
+            margin-left: 1.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .prose ul { list-style-type: disc; }
+        .prose ol { list-style-type: decimal; }
+        .prose code:not(pre code) {
+            background-color: rgba(110, 118, 129, 0.2);
+            padding: 0.2rem 0.4rem;
+            border-radius: 0.375rem;
+            font-size: 0.875em;
+        }
+
+        /* Copy Button for Code Blocks */
+        .code-block-wrapper {
+            position: relative;
+        }
+        .copy-code-btn {
+            position: absolute;
+            top: 0.5rem;
+            right: 0.5rem;
+            background: rgba(255, 255, 255, 0.1);
+            color: #ccc;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+            z-index: 10;
+        }
+        .copy-code-btn:hover {
+            background: rgba(255, 255, 255, 0.25);
+            color: #fff;
+        }
+
+        /* Blinking Cursor for Streaming */
+        .streaming-cursor::after {
+            content: '▋';
+            display: inline-block;
+            margin-left: 2px;
+            animation: blink 1s steps(2, start) infinite;
+            color: #3b82f6;
+        }
+        @keyframes blink {
+            to { visibility: hidden; }
+        }
+
+        /* Smooth Drawer Slide */
+        .sidebar-transition {
+            transition: transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="bg-gemini-bg text-gray-100 dark:bg-gemini-bg dark:text-gray-100 bg-gemini-lightBg text-gray-900 transition-colors duration-200 app-height overflow-hidden flex flex-col">
+
+    <!-- Fallback Loading Indicator (Hidden via JS) -->
+    <div id="loading" class="fixed inset-0 z-50 bg-gemini-bg flex flex-col items-center justify-center text-white space-y-4">
+        <div class="w-12 h-12 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+        <p class="text-lg font-medium text-gray-300">Loading Universal AI Chat...</p>
+    </div>
+
+    <!-- MAIN APP CONTAINER -->
+    <div id="app" class="flex-1 flex overflow-hidden w-full h-full relative">
+
+        <!-- MOBILE SIDEBAR BACKDROP -->
+        <div id="sidebarBackdrop" onclick="toggleSidebar(false)" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden transition-opacity"></div>
+
+        <!-- LEFT SIDEBAR -->
+        <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 bg-gemini-sidebar dark:bg-gemini-sidebar bg-gemini-lightSidebar flex flex-col sidebar-transition -translate-x-full md:translate-x-0 border-r border-gray-800/40 dark:border-gray-800/40 border-gray-300">
+            
+            <!-- Sidebar Header / New Chat -->
+            <div class="p-4 flex items-center justify-between">
+                <button onclick="createNewChat()" class="flex-1 flex items-center gap-3 px-4 py-3 rounded-full bg-gemini-hover dark:bg-gemini-hover bg-white/80 hover:bg-gray-700/30 dark:hover:bg-gray-700/50 text-sm font-medium transition shadow-sm border border-gray-700/30 dark:border-gray-700/30 border-gray-200">
+                    <i class="fa-solid font-bold text-lg fa-plus text-blue-400"></i>
+                    <span>New chat</span>
+                </button>
+                <button onclick="toggleSidebar(false)" class="md:hidden p-2 text-gray-400 hover:text-white rounded-lg">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <!-- Chat History Title -->
+            <div class="px-5 py-2 text-xs font-semibold text-gray-400 dark:text-gray-400 text-gray-600 uppercase tracking-wider">
+                Recent Chats
+            </div>
+
+            <!-- Chat History List -->
+            <div id="chatHistoryList" class="flex-1 overflow-y-auto px-3 space-y-1">
+                <!-- Dynamically Rendered -->
+            </div>
+
+            <!-- Sidebar Bottom Footer Controls -->
+            <div class="p-3 border-t border-gray-800/40 dark:border-gray-800/40 border-gray-300 space-y-1">
+                <button onclick="openSettingsModal()" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gemini-hover dark:hover:bg-gemini-hover hover:bg-gray-200/70 text-sm text-gray-300 dark:text-gray-300 text-gray-700 transition">
+                    <i class="fa-solid fa-gear text-base w-5 text-gray-400"></i>
+                    <span>Settings & API Key</span>
+                </button>
+                <button onclick="openSystemPromptModal()" class="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-gemini-hover dark:hover:bg-gemini-hover hover:bg-gray-200/70 text-sm text-gray-300 dark:text-gray-300 text-gray-700 transition">
+                    <i class="fa-solid fa-sliders text-base w-5 text-gray-400"></i>
+                    <span>System Prompt</span>
+                </button>
+                <button onclick="toggleDarkMode()" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl hover:bg-gemini-hover dark:hover:bg-gemini-hover hover:bg-gray-200/70 text-sm text-gray-300 dark:text-gray-300 text-gray-700 transition">
+                    <div class="flex items-center gap-3">
+                        <i id="themeIcon" class="fa-solid fa-moon text-base w-5 text-gray-400"></i>
+                        <span id="themeText">Dark Mode</span>
+                    </div>
+                    <i class="fa-solid fa-circle-half-stroke text-xs text-gray-500"></i>
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN CHAT AREA -->
+        <main class="flex-1 flex flex-col min-w-0 h-full relative bg-gemini-bg dark:bg-gemini-bg bg-gemini-lightBg">
+            
+            <!-- Custom Background Image Canvas Layer -->
+            <div id="customBgLayer" class="hidden"></div>
+
+            <!-- Top Bar -->
+            <header class="h-14 px-4 border-b border-gray-800/40 dark:border-gray-800/40 border-gray-200 flex items-center justify-between shrink-0 relative z-10 bg-gemini-bg/80 dark:bg-gemini-bg/80 bg-gemini-lightBg/80 backdrop-blur-md">
+                <div class="flex items-center gap-3">
+                    <button onclick="toggleSidebar(true)" class="md:hidden p-2 text-gray-400 hover:text-white rounded-lg">
+                        <i class="fa-solid fa-bars text-lg"></i>
+                    </button>
+                    <!-- Model Selector Header Dropdown -->
+                    <div class="relative">
+                        <select id="modelSelect" onchange="updateSelectedModel(this.value)" class="bg-transparent text-sm font-semibold text-gray-200 dark:text-gray-200 text-gray-800 focus:outline-none cursor-pointer pr-4 py-1">
+                            <option value="gemini-2.5-flash" class="bg-gemini-sidebar text-white">Gemini 2.5 Flash</option>
+                            <option value="gemini-2.5-pro" class="bg-gemini-sidebar text-white">Gemini 2.5 Pro</option>
+                            <option value="gemini-1.5-flash" class="bg-gemini-sidebar text-white">Gemini 1.5 Flash</option>
+                            <option value="gemini-1.5-pro" class="bg-gemini-sidebar text-white">Gemini 1.5 Pro</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-2">
+                    <button onclick="clearCurrentChatMessages()" title="Clear Messages" class="p-2 text-gray-400 hover:text-red-400 rounded-lg transition">
+                        <i class="fa-regular fa-trash-can"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- API Key Missing Alert Banner -->
+            <div id="apiKeyBanner" class="bg-amber-900/40 border-b border-amber-700/50 px-4 py-2 flex items-center justify-between text-xs text-amber-200 hidden relative z-10">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-400"></i>
+                    <span>Google AI Studio API Key is missing. Add your key to start chatting.</span>
+                </div>
+                <button onclick="openSettingsModal()" class="bg-amber-600 hover:bg-amber-500 text-white font-medium px-2.5 py-1 rounded transition">
+                    Configure Key
+                </button>
+            </div>
+
+            <!-- Scrollable Messages Container -->
+            <div id="messagesContainer" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 relative z-10">
+                <!-- Empty State Screen -->
+                <div id="emptyState" class="h-full flex flex-col items-center justify-center text-center max-w-2xl mx-auto space-y-6">
+                    <div class="w-16 h-16 rounded-full bg-gradient-to-tr from-blue-600 to-indigo-400 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                        <i class="fa-solid fa-sparkles text-3xl text-white"></i>
+                    </div>
+                    <div>
+                        <h1 class="text-3xl font-bold bg-gradient-to-r from-blue-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">
+                            Hello, User
+                        </h1>
+                        <p class="text-gray-400 dark:text-gray-400 text-gray-600 mt-2 text-sm md:text-base">
+                            How can I help you today? Select a prompt or type your question below.
+                        </p>
+                    </div>
+                    <!-- Quick Starter Cards -->
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full text-left">
+                        <button onclick="sendQuickPrompt('Write a Python script to scrape website title using BeautifulSoup')" class="p-4 rounded-xl bg-gemini-card/90 dark:bg-gemini-card/90 bg-white/90 backdrop-blur-sm border border-gray-800 dark:border-gray-800 border-gray-200 hover:border-gray-600 dark:hover:border-gray-600 transition group">
+                            <p class="text-sm font-medium text-gray-200 dark:text-gray-200 text-gray-800 group-hover:text-blue-400 transition">Write Code</p>
+                            <p class="text-xs text-gray-400 dark:text-gray-400 text-gray-500 mt-1">Python script for web scraping</p>
+                        </button>
+                        <button onclick="sendQuickPrompt('Explain quantum computing in simple terms for a beginner')" class="p-4 rounded-xl bg-gemini-card/90 dark:bg-gemini-card/90 bg-white/90 backdrop-blur-sm border border-gray-800 dark:border-gray-800 border-gray-200 hover:border-gray-600 dark:hover:border-gray-600 transition group">
+                            <p class="text-sm font-medium text-gray-200 dark:text-gray-200 text-gray-800 group-hover:text-blue-400 transition">Explain Concept</p>
+                            <p class="text-xs text-gray-400 dark:text-gray-400 text-gray-500 mt-1">Quantum computing simplified</p>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Dynamically Appended Message Bubbles -->
+                <div id="messagesList" class="max-w-3xl mx-auto space-y-6"></div>
+            </div>
+
+            <!-- Sticky Bottom Input Container -->
+            <div class="p-3 md:p-4 bg-gemini-bg/80 dark:bg-gemini-bg/80 bg-gemini-lightBg/80 backdrop-blur-md shrink-0 relative z-10">
+                <div class="max-w-3xl mx-auto">
+                    <form id="chatForm" onsubmit="handleChatSubmit(event)" class="relative flex items-end bg-gemini-card/90 dark:bg-gemini-card/90 bg-white/90 backdrop-blur-md rounded-2xl border border-gray-700/60 dark:border-gray-700/60 border-gray-300 focus-within:border-blue-500/80 shadow-lg transition">
+                        
+                        <!-- Textarea -->
+                        <textarea 
+                            id="userInput" 
+                            rows="1" 
+                            placeholder="Message Gemini..." 
+                            onkeydown="handleKeyDown(event)"
+                            oninput="autoResizeTextarea(this)"
+                            class="w-full bg-transparent px-4 py-3.5 pr-12 text-sm md:text-base text-gray-100 dark:text-gray-100 text-gray-900 placeholder-gray-400 dark:placeholder-gray-400 placeholder-gray-500 focus:outline-none resize-none max-h-48 overflow-y-auto"
+                        ></textarea>
+
+                        <!-- Action Buttons -->
+                        <div class="absolute right-2 bottom-2 flex items-center gap-1">
+                            <button 
+                                type="submit" 
+                                id="sendBtn" 
+                                class="p-2 w-9 h-9 flex items-center justify-center bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white rounded-xl transition cursor-pointer"
+                            >
+                                <i class="fa-solid fa-paper-plane text-xs"></i>
+                            </button>
+                        </div>
+                    </form>
+                    <div class="text-center mt-2">
+                        <span class="text-[11px] text-gray-500 dark:text-gray-500 text-gray-400">Gemini may display inaccurate info, so double-check its responses.</span>
+                    </div>
+                </div>
+            </div>
+
+        </main>
+
+    </div>
+
+    <!-- SETTINGS & API KEY MODAL -->
+    <div id="settingsModal" class="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4 hidden">
+        <div class="bg-gemini-sidebar dark:bg-gemini-sidebar bg-white w-full max-w-md rounded-2xl p-6 border border-gray-800 dark:border-gray-800 border-gray-200 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between border-b border-gray-800 dark:border-gray-800 border-gray-200 pb-3">
+                <h3 class="text-lg font-semibold text-gray-100 dark:text-gray-100 text-gray-900">Settings</h3>
+                <button onclick="closeSettingsModal()" class="text-gray-400 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 dark:text-gray-300 text-gray-700 uppercase tracking-wider mb-2">
+                        Google AI Studio API Key
+                    </label>
+                    <input 
+                        type="password" 
+                        id="apiKeyInput" 
+                        placeholder="AIzaSy..." 
+                        class="w-full bg-gemini-bg dark:bg-gemini-bg bg-gray-100 border border-gray-700 dark:border-gray-700 border-gray-300 rounded-xl px-3 py-2.5 text-sm text-gray-100 dark:text-gray-100 text-gray-900 focus:outline-none focus:border-blue-500"
+                    />
+                    <p class="text-xs text-gray-400 dark:text-gray-400 text-gray-500 mt-1">Get your free key from <a href="https://aistudio.google.com/" target="_blank" class="text-blue-400 underline">Google AI Studio</a>.</p>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-gray-300 dark:text-gray-300 text-gray-700 uppercase tracking-wider mb-2">
+                        Default Model
+                    </label>
+                    <select id="modalModelSelect" class="w-full bg-gemini-bg dark:bg-gemini-bg bg-gray-100 border border-gray-700 dark:border-gray-700 border-gray-300 rounded-xl px-3 py-2.5 text-sm text-gray-100 dark:text-gray-100 text-gray-900 focus:outline-none focus:border-blue-500">
+                        <option value="gemini-2.5-flash">Gemini 2.5 Flash</option>
+                        <option value="gemini-2.5-pro">Gemini 2.5 Pro</option>
+                        <option value="gemini-1.5-flash">Gemini 1.5 Flash</option>
+                        <option value="gemini-1.5-pro">Gemini 1.5 Pro</option>
+                    </select>
+                </div>
+
+                <!-- Custom Background Image Section -->
+                <div class="border-t border-gray-800 dark:border-gray-800 border-gray-200 pt-4 space-y-3">
+                    <label class="block text-xs font-semibold text-gray-300 dark:text-gray-300 text-gray-700 uppercase tracking-wider">
+                        Chat Background Image
+                    </label>
+                    
+                    <div class="flex gap-2">
+                        <label class="flex-1 cursor-pointer flex items-center justify-center gap-2 px-3 py-2.5 bg-gemini-hover dark:bg-gemini-hover
